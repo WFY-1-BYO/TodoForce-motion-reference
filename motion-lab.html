@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TodoForce 动效原型 · 现有 UI + 转场</title>
+<style>
+:root{
+  /* TodoForce 现有配色（Color.kt） */
+  --cream:#F7F5F1; --card:#FFFFFF; --ink:#2B2B2B; --inksoft:#8A8A8A;
+  --teal:#6E8B8C; --coral:#D98C7A; --line:#E7E3DC; --chip:#F1EEE8;
+  --weekend:#C96B6B; --darkbg:#121212; --darksurface:#1E1E1E;
+  /* 实验室 */
+  --lab:#141310; --lab2:#1D1B17; --labline:#2C2924; --labink:#EDEAE4; --labink2:#9B968B;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--lab);color:var(--labink);font-family:-apple-system,BlinkMacSystemFont,"Inter","PingFang SC","Noto Sans SC",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+.wrap{height:100%;display:flex;align-items:center;justify-content:center;gap:46px;padding:18px}
+.phone-wrap{position:relative;flex:none}
+.phone{width:390px;height:844px;border-radius:52px;background:#0A0A09;padding:9px;box-shadow:0 0 0 1.5px #2A2721,0 40px 90px rgba(0,0,0,.65)}
+.screen{position:relative;width:372px;height:826px;border-radius:44px;overflow:hidden;background:var(--cream);isolation:isolate;touch-action:none;user-select:none}
+.layer{position:absolute;inset:0;overflow:hidden;will-change:transform,opacity}
+#base{z-index:1}
+#scrim{position:absolute;inset:0;z-index:2;background:#12110E;opacity:0;pointer-events:none}
+#sheet{z-index:3;display:none}
+#sheet .page{border-radius:22px 22px 0 0;box-shadow:0 -10px 34px rgba(20,19,16,.22);overflow:hidden}
+#pscrim{position:absolute;inset:0;z-index:4;background:#12110E;opacity:0;pointer-events:none}
+#push{z-index:5;display:none;box-shadow:-12px 0 28px rgba(20,19,16,.14)}
+#pdim{position:absolute;inset:0;z-index:6;background:#12110E;opacity:0;pointer-events:none}
+#flip{z-index:7;display:none;opacity:0;background:var(--cream)}
+#fly{z-index:8;display:none;pointer-events:none;width:34px;height:34px;position:absolute;left:0;top:0;transform-origin:0 0;perspective:600px}
+#edge{position:absolute;left:0;top:44px;bottom:0;width:26px;z-index:9;display:none}
+.statusbar{position:absolute;left:0;right:0;top:0;height:36px;z-index:10;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-size:12px;font-weight:600;letter-spacing:.01em;pointer-events:none;color:var(--ink)}
+.statusbar.dark{color:#EDEDED}
+.statusbar .r{display:flex;align-items:center;gap:5px}
+.sig{display:flex;align-items:flex-end;gap:2px;height:10px}
+.sig i{width:2.5px;background:currentColor;border-radius:1px;display:block}
+.bat{width:20px;height:10px;border:1.2px solid currentColor;border-radius:2.5px;position:relative;opacity:.75}
+.bat::after{content:"";position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:11px;background:currentColor;border-radius:1px}
+
+/* ── TodoForce 现有页面样式 ─────────────── */
+.page{position:absolute;inset:0;color:var(--ink);background:var(--cream);display:flex;flex-direction:column;overflow:hidden}
+.pad-top{padding-top:36px}
+.tf-scroll{flex:1;overflow:hidden;padding:0 16px 84px}
+.tf-top{display:flex;align-items:center;gap:6px;padding:8px 0 10px}
+.tf-top .sp{flex:1;min-width:0}
+.tf-title{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
+.tf-sub{font-size:12px;color:var(--inksoft);margin-top:3px;white-space:nowrap}
+.tf-textbtn{border:0;background:none;color:var(--teal);font:inherit;font-size:12px;cursor:pointer;padding:6px 4px;white-space:nowrap}
+.tf-pill{border:0;background:var(--teal);color:#fff;font:inherit;font-size:12px;font-weight:500;border-radius:14px;
+  padding:7px 11px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:2px;transition:transform 100ms cubic-bezier(.32,.72,0,1),opacity 120ms}
+.tf-pill:active{transform:scale(.95);opacity:.88}
+.softcard{background:var(--card);border:1px solid var(--line);border-radius:16px}
+/* 周条 */
+.weekstrip{display:flex;gap:2px;padding:8px 6px;margin-bottom:14px}
+.wd{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;padding:4px 0}
+.wd .n{font-size:11px;color:var(--inksoft)}
+.wd .d{font-size:15px;font-weight:500;width:28px;height:28px;border-radius:20px;display:grid;place-items:center}
+.wd.sel .d{background:var(--teal);color:#fff;font-weight:600}
+.wd.today::after{content:"";position:absolute;bottom:0;width:4px;height:4px;border-radius:50%;background:var(--coral)}
+/* 区块标题 */
+.sec{display:flex;align-items:baseline;gap:8px;margin:4px 0 8px}
+.sec b{font-size:15px;font-weight:600}
+.sec span{font-size:11px;color:var(--inksoft)}
+/* 待办卡片 */
+.todo{display:flex;align-items:center;gap:6px;padding:10px 8px 10px 10px;margin-bottom:10px;transition:opacity 180ms linear,transform 180ms cubic-bezier(.32,.72,0,1)}
+.todo.removing{opacity:0;transform:translateX(28px)}
+.tf-check{width:20px;height:20px;border-radius:5px;border:1.6px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;flex:none;padding:0}
+.tf-check svg{opacity:0;transform:scale(.5);transition:opacity 120ms linear,transform 150ms cubic-bezier(.32,.72,0,1)}
+.tf-check.on{background:var(--teal);border-color:var(--teal)}
+.tf-check.on svg{opacity:1;transform:none}
+.todo-main{flex:1;min-width:0}
+.todo-title{font-size:15px;color:var(--ink);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todo.done .todo-title{color:var(--inksoft);text-decoration:line-through}
+.todo-meta{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:11px;color:var(--inksoft)}
+.tag{font-size:10px;padding:1px 6px;border-radius:6px;line-height:1.5}
+.tag.high{background:rgba(217,140,122,.14);color:var(--coral)}
+.tag.mid{background:rgba(110,139,140,.14);color:var(--teal)}
+.tag.low{background:var(--chip);color:var(--inksoft)}
+.tag.rep{color:var(--teal);font-size:10px}
+.tag.miss{color:var(--coral);font-size:10px}
+.tf-del{border:0;background:none;color:var(--inksoft);opacity:.6;cursor:pointer;padding:6px;display:grid;place-items:center;flex:none}
+.tf-del:hover{opacity:1}
+/* 倒数日 */
+.cd{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;cursor:pointer;
+  transition:transform 100ms cubic-bezier(.32,.72,0,1)}
+.cd:active{transform:scale(.985)}
+.cd-ava{width:34px;height:34px;border-radius:50%;background:rgba(110,139,140,.12);color:var(--teal);
+  font-size:13px;font-weight:500;display:grid;place-items:center;flex:none}
+.cd-main{flex:1;min-width:0}
+.cd-main b{display:block;font-size:14px;font-weight:400}
+.cd-main span{display:block;font-size:11px;color:var(--inksoft);margin-top:2px}
+.cd-days{font-size:14px;font-weight:600;color:var(--teal)}
+.cd-days.soon{color:var(--coral)}
+/* 月历（展开态） */
+.month{padding:12px;margin-bottom:12px}
+.month-h{display:flex;align-items:center;gap:8px;padding:0 4px 10px}
+.month-h b{font-size:12px;font-weight:600}
+.month-h span{font-size:11px;color:var(--inksoft)}
+.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.mgrid .mh{font-size:10px;color:var(--inksoft);padding:4px 0}
+.mgrid .mc{height:30px;display:grid;place-items:center;font-size:13px;position:relative;border-radius:12px}
+.mgrid .mc.sel{background:var(--teal);color:#fff;font-weight:600}
+.mgrid .mc.td{color:var(--coral);font-weight:600}
+.mgrid .mc.td.sel{color:#fff}
+.mgrid .mc .pt{position:absolute;bottom:3px;width:3px;height:3px;border-radius:50%;background:var(--teal)}
+.mgrid .mc.sel .pt{background:#fff}
+.cal-reveal{overflow:hidden;max-height:300px;opacity:1;transition:max-height 180ms cubic-bezier(.32,.72,0,1),opacity 150ms linear,margin 180ms}
+.cal-reveal.off{max-height:0;opacity:0;margin-bottom:0}
+/* 周总览 */
+.week-sum{display:flex;gap:4px;padding:12px;margin-bottom:14px}
+.ws{flex:1;text-align:center;font-size:10px;color:var(--inksoft)}
+.ws .bar{height:24px;border-radius:4px;background:var(--chip);margin:6px 0 4px;display:flex;align-items:flex-end;overflow:hidden}
+.ws .bar i{display:block;width:100%;background:var(--teal);opacity:.65}
+.ws.td{color:var(--coral);font-weight:600}
+.ws.td .bar i{background:var(--coral);opacity:.9}
+/* 底部 4 Tab（AppRoot.kt） */
+.tf-nav{position:absolute;left:0;right:0;bottom:0;height:76px;background:var(--card);border-top:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-around;padding:0 6px 14px;z-index:8}
+.nav-it{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;cursor:pointer;
+  color:var(--inksoft);font:inherit;font-size:10px;padding:6px 0}
+.nav-it svg{width:20px;height:20px}
+.nav-it .bg{width:48px;height:30px;border-radius:14px;display:grid;place-items:center;transition:background 150ms linear}
+.nav-it.on{color:var(--teal);font-weight:600}
+.nav-it.on .bg{background:rgba(110,139,140,.12)}
+/* 设置页 */
+.set-head{padding:8px 0 12px}
+.set-head b{font-size:22px;font-weight:600;display:block}
+.set-head span{font-size:11px;color:var(--inksoft);display:block;margin-top:4px}
+.set-status{padding:12px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.set-status .m{flex:1}
+.set-status .m b{font-size:16px;font-weight:600;display:block}
+.set-status .m span{font-size:10px;color:var(--coral);display:block;margin-top:3px}
+.rrow{display:flex;align-items:center;gap:10px;padding:11px 12px;margin-bottom:9px}
+.rrow .dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex:none}
+.rrow .m{flex:1}
+.rrow .m b{font-size:13px;font-weight:400;display:block}
+.rrow .m span{font-size:10px;color:var(--inksoft);display:block;margin-top:2px}
+.rrow .st{font-size:11px;color:var(--teal)}
+.rrow .st.warn{color:var(--coral)}
+.tf-btn{width:100%;height:40px;border:0;border-radius:12px;background:var(--teal);color:#fff;font:inherit;font-size:14px;cursor:pointer;margin:4px 0 12px}
+/* 导入页（showImport） */
+.imp-head{padding:8px 0 10px}
+.imp-head b{font-size:20px;font-weight:600;display:block;margin-top:6px}
+.imp-box{width:100%;height:120px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:12px;
+  font:inherit;font-size:12px;line-height:1.7;color:var(--ink);resize:none;margin-bottom:12px}
+.imp-row{display:flex;align-items:center;gap:9px;padding:10px 12px;margin-bottom:8px;font-size:12px}
+.imp-row .sp{flex:1}
+.imp-row .t{color:var(--inksoft);font-size:10px}
+/* 倒计时页（FocusScreen，深色） */
+.focus-page{background:var(--darkbg);color:#EDEDED}
+.focus-top{display:flex;align-items:center;padding:8px 10px 0}
+.focus-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 22px 60px}
+.focus-clock{font-size:74px;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1}
+.focus-state{font-size:18px;font-weight:500;margin-top:10px}
+.focus-task{font-size:12px;color:rgba(255,255,255,.55);margin-top:8px}
+.focus-presets{display:flex;gap:8px;margin-top:28px}
+.fp{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:rgba(255,255,255,.7);
+  font:inherit;font-size:12px;border-radius:14px;padding:7px 13px;cursor:pointer}
+.fp.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.focus-acts{display:flex;align-items:center;gap:14px;margin-top:34px}
+.focus-btn{border:0;background:var(--teal);color:#fff;font:inherit;font-size:15px;border-radius:14px;padding:11px 30px;cursor:pointer}
+.focus-exit{border:0;background:none;color:rgba(255,255,255,.65);font:inherit;font-size:14px;cursor:pointer}
+/* 倒数日详情（翻转放大目标） */
+.cd-bg{position:absolute;inset:0;background:linear-gradient(180deg,#EEF2F1 0,var(--cream) 46%)}
+.cd-in{position:absolute;inset:0;padding-top:36px;display:flex;flex-direction:column}
+.cd-top{display:flex;align-items:center;padding:8px 12px;height:44px}
+.cd-hero{display:flex;flex-direction:column;align-items:center;padding:22px 0 10px}
+.cd-big{width:96px;height:96px;border-radius:50%;background:rgba(110,139,140,.12);color:var(--teal);
+  font-size:34px;font-weight:500;display:grid;place-items:center}
+.cd-hero .nm{font-size:18px;font-weight:600;margin-top:16px}
+.cd-hero .dt{font-size:12px;color:var(--inksoft);margin-top:5px}
+.cd-bigdays{text-align:center;font-size:30px;font-weight:600;color:var(--teal);margin-top:22px}
+.cd-bigdays span{display:block;font-size:11px;color:var(--inksoft);font-weight:400;margin-top:4px}
+.cd-cards{padding:22px 16px 0}
+.cd-card{padding:12px 14px;margin-bottom:10px;display:flex;gap:10px;font-size:12px}
+.cd-card b{display:block;font-size:13px;font-weight:600}
+.cd-card span{color:var(--inksoft)}
+/* 飞行圆 */
+.face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;display:grid;place-items:center;overflow:hidden}
+.face.front{background:rgba(110,139,140,.12);color:var(--teal);font-size:13px;font-weight:500}
+.face.back{background:var(--teal);color:#fff;font-size:13px;font-weight:600;transform:rotateY(180deg)}
+
+/* ── 右侧面板 ─────────────────────── */
+.panel{width:436px;max-height:calc(100vh - 36px);overflow:auto;flex:none;padding-right:6px}
+.panel::-webkit-scrollbar{width:0}
+h1{font-size:19px;font-weight:650;letter-spacing:-.015em}
+.sub{font-size:12px;color:var(--labink2);margin-top:8px;line-height:1.75}
+.sub b{color:var(--labink);font-weight:600}
+.hud{margin-top:16px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.hud div{background:var(--lab2);border:1px solid var(--labline);border-radius:8px;padding:9px 10px}
+.hud span{display:block;font-size:10px;color:var(--labink2);letter-spacing:.02em}
+.hud b{display:block;font-size:13px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;color:#F3EFE6}
+.mods{display:flex;gap:6px;margin-top:14px}
+.mod{flex:1;height:32px;border-radius:7px;border:1px solid var(--labline);background:var(--lab2);color:var(--labink2);font:inherit;font-size:11.5px;cursor:pointer}
+.mod:hover{color:var(--labink)}
+.mod.on{background:#F1EDE3;color:#17150F;border-color:#F1EDE3;font-weight:600}
+.cards{margin-top:16px;display:flex;flex-direction:column;gap:9px}
+.tc{background:var(--lab2);border:1px solid var(--labline);border-radius:11px;padding:12px 13px}
+.tc .th{display:flex;align-items:center;gap:8px}
+.tc .th i{width:7px;height:7px;border-radius:2px;background:var(--teal);flex:none}
+.tc .th b{font-size:12.5px;font-weight:600}
+.tc .th em{margin-left:auto;font-style:normal;font-size:10.5px;color:var(--labink2);font-variant-numeric:tabular-nums}
+.tc p{font-size:11.5px;color:var(--labink2);line-height:1.65;margin-top:7px}
+.tc code{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:#B4D1CE;background:rgba(110,139,140,.14);padding:1px 4px;border-radius:3px}
+.toggle{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11.5px;color:var(--labink2)}
+.sw{width:32px;height:18px;border-radius:9px;background:#332F28;position:relative;cursor:pointer;flex:none;transition:background 140ms}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#8F8A7E;transition:transform 160ms cubic-bezier(.32,.72,0,1),background 140ms}
+.sw.on{background:#3A5554}
+.sw.on::after{transform:translateX(14px);background:var(--teal)}
+.tip{margin-top:14px;font-size:11px;color:#6E6960;line-height:1.75}
+.map{margin-top:14px;background:var(--lab2);border:1px solid var(--labline);border-radius:9px;padding:10px 12px;font-size:11px;color:var(--labink2);line-height:1.8}
+.map b{color:var(--labink)}
+@media (max-width:980px){
+  body{overflow:auto}
+  .wrap{flex-direction:column;height:auto;gap:26px;padding:22px 12px 40px}
+  .phone{transform:scale(.86);transform-origin:top center}
+  .panel{width:100%;max-width:520px;max-height:none}
+}
+@media (max-width:520px){ .phone-wrap{margin-bottom:-110px} .phone{transform:scale(.8)} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone-wrap">
+    <div class="phone">
+      <div class="screen" id="screen">
+        <div class="layer" id="base"><div class="page"></div></div>
+        <div id="scrim"></div>
+        <div class="layer" id="sheet"></div>
+        <div id="pscrim"></div>
+        <div class="layer" id="push"></div>
+        <div id="pdim"></div>
+        <div class="layer" id="flip"></div>
+        <div id="fly"><div class="face front">生</div><div class="face back">TF</div></div>
+        <div class="statusbar" id="statusbar">
+          <span class="num">13:30</span>
+          <span class="r">
+            <span class="sig"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>
+            <span style="font-size:10.5px;font-weight:600">5G</span>
+            <span class="bat"></span>
+          </span>
+        </div>
+        <div id="edge"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h1>TodoForce 动效原型 · 现有 UI + 转场</h1>
+    <p class="sub">界面、配色、卡片、4 个 Tab 全部沿用仓库 v2.3 <b>现有结构</b>（<code>AppRoot.kt</code> / <code>TodayScreen.kt</code> / <code>Color.kt</code>），只把「不背单词」的三段转场手法挂到现有入口上。<br>手机可触摸；桌面可用鼠标拖拽。</p>
+
+    <div class="hud">
+      <div><span>最近一次转场</span><b id="hudName">—</b></div>
+      <div><span>实际用时</span><b id="hudDur">—</b></div>
+      <div><span>当前进度</span><b id="hudProg">—</b></div>
+    </div>
+
+    <div class="mods" id="mods">
+      <button class="mod on" data-m="std">标准</button>
+      <button class="mod" data-m="reduced">省电降级</button>
+      <button class="mod" data-m="off">关闭动画</button>
+    </div>
+
+    <div class="cards">
+      <div class="tc">
+        <div class="th"><i></i><b>1 · 底部 4 Tab：抽纸式上推</b><em>实测 ≈300ms</em></div>
+        <p>点底部「日历 / 倒计时 / 设置」：新页从底边整屏推入，顶部 22px 圆角，旧页不动只压暗 12%。下拉可跟手收回。<br><code>spring(dampingRatio=1.0, stiffness=560)</code></p>
+      </div>
+      <div class="tc">
+        <div class="th"><i></i><b>2 · 倒数日圆徽章：翻转放大</b><em>400ms</em></div>
+        <p>点倒数日卡片左侧的圆形「生 / 念 / 倒」：同一个圆 34→96px 连续放大到详情页顶部，绕 Y 轴背面→正面翻转。<br><code>spring(dampingRatio=0.8, stiffness=320)</code></p>
+      </div>
+      <div class="tc">
+        <div class="th"><i></i><b>3 · 导入页：右侧推入</b><em>实测 ≈290ms</em></div>
+        <p>点今日页右上角「导入」：现有的全屏导入页从右缘推入，旧页左移 8.3% 并压暗 12%；「← 返回」或左缘右滑退出。<br><code>spring(dampingRatio=1.0, stiffness=650)</code></p>
+      </div>
+    </div>
+
+    <div class="toggle"><div class="sw" id="parallaxSw"></div><span>旧页视差上移（录屏实测为 0，默认关；打开可对比手感）</span></div>
+
+    <div class="map">
+      <b>为什么第 2 条挂在「倒数日圆徽章」上：</b>现有 TodoForce 没有头像和个人主页，所以不能直接放「头像→个人页」。这套翻转是通用的共享圆转场，起点换成任何圆形元素即可；如果后续 P2 加了个人中心头像，只改 <code>openFlip()</code> 里的起点选择器，动画代码不用动。<br>
+      <b>顺带补的现有控件微动效：</b>勾选 150ms、删除 180ms 右滑淡出、「展开日历」180ms 高度展开。
+    </div>
+    <p class="tip">降级逻辑：省电模式 / 低端机 / 系统动画缩放为 0 时，三段转场统一退化为约 150ms 纯淡入，翻转取消 3D、位移归零 —— 状态变化仍清晰，不做位移动画。</p>
+  </div>
+</div>
+
+<script>
+/* ══════════════ 现有 UI 数据 ══════════════ */
+const I={
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 19v-8.5z"/><path d="M9.5 20.5v-6h5v6"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>',
+  play:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 5l11 7-11 7V5z"/></svg>',
+  set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>',
+  del:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></svg>',
+  chk:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2"><path d="M5 12.5l4.5 4.5L19 7"/></svg>'
+};
+const navHtml=(active)=>`<div class="tf-nav">
+  ${[['today','今日',I.home],['calendar','日历',I.cal],['focus','倒计时',I.play],['settings','设置',I.set]].map(([k,n,ic])=>
+    `<button class="nav-it ${k===active?'on':''}" data-tab="${k}"><span class="bg">${ic}</span><span>${n}</span></button>`).join('')}
+</div>`;
+const todos=[
+  {t:'提交 Q4 预算复核表',time:'14:00',p:'high',pn:'高',done:false,rep:false,miss:false},
+  {t:'与后端过接口鉴权方案',time:'16:30',p:'mid',pn:'中',done:false,rep:false,miss:false},
+  {t:'整理 WebDAV 冲突合并规则',time:'全天',p:'mid',pn:'中',done:false,rep:true,miss:true},
+  {t:'晨间计划',time:'08:40',p:'low',pn:'低',done:true,rep:true,miss:false},
+];
+const todosHtml=()=>todos.map((x,i)=>`<div class="todo softcard ${x.done?'done':''}" data-todo="${i}">
+    <button class="tf-check ${x.done?'on':''}" data-check="${i}">${I.chk}</button>
+    <div class="todo-main"><div class="todo-title">${x.t}</div>
+      <div class="todo-meta"><span>${x.time}</span><span class="tag ${x.p}">${x.pn}</span>
+      ${x.miss?'<span class="tag miss">错过补响</span>':''}${x.rep?'<span class="tag rep">重复</span>':''}</div>
+    </div>
+    <button class="tf-del" data-del="${i}">${I.del}</button>
+  </div>`).join('');
+const countdowns=[
+  {n:'妈妈生日',d:'1986-04-12',ch:'生',days:'还有 103 天',soon:false},
+  {n:'结婚纪念日',d:'2021-05-20',ch:'念',days:'还有 140 天',soon:false},
+  {n:'项目上线',d:'2026-12-27',ch:'倒',days:'还有 3 天',soon:true},
+];
+const countdownsHtml=()=>countdowns.map((x,i)=>`<div class="cd softcard" data-cd="${i}">
+    <div class="cd-ava">${x.ch}</div>
+    <div class="cd-main"><b>${x.n}</b><span>${x.d}</span></div>
+    <div class="cd-days ${x.soon?'soon':''}">${x.days}</div>
+  </div>`).join('');
+const weekStripHtml=()=>{
+  const ds=[['一','28'],['二','29'],['三','30'],['四','31'],['五','1'],['六','2'],['日','3']];
+  return `<div class="weekstrip softcard">${ds.map(([n,d],i)=>
+    `<div class="wd ${i===2?'sel today':''}"><span class="n">${n}</span><span class="d num">${d}</span></div>`).join('')}</div>`;
+};
+const monthHtml=()=>{
+  let h='<div class="month softcard"><div class="month-h"><b>2026年12月</b><span>点击日期查看当日待办</span></div><div class="mgrid">';
+  ['一','二','三','四','五','六','日'].forEach(d=>h+=`<div class="mh">${d}</div>`);
+  for(let d=1;d<=31;d++){
+    const sel=d===30;
+    h+=`<div class="mc ${sel?'sel td':''}">${d}${[3,9,14,18,24,30].includes(d)?'<i class="pt"></i>':''}</div>`;
+  }
+  return h+'</div></div>';
+};
+
+function pageHTML(tab){
+  if(tab==='today') return `<div class="page"><div class="pad-top"></div><div class="tf-scroll">
+    <div class="tf-top">
+      <div class="sp"><div class="tf-title">今天 · 12月30日</div><div class="tf-sub">轻触日期查看当日待办</div></div>
+      <button class="tf-textbtn" data-cal>展开日历</button>
+      <button class="tf-pill" data-new>＋ 新建</button>
+      <button class="tf-pill" data-import>导入</button>
+    </div>
+    ${weekStripHtml()}
+    <div class="cal-reveal off" id="calReveal">${monthHtml()}</div>
+    <div class="sec"><b>今日待办</b><span id="todoCount">3 项 / 已完成 1</span></div>
+    <div id="todoList">${todosHtml()}</div>
+    <div class="sec" style="margin-top:14px"><b>倒数日</b><span>按剩余天数升序</span></div>
+    <div id="cdList">${countdownsHtml()}</div>
+  </div>${navHtml('today')}</div>`;
+
+  if(tab==='calendar') return `<div class="page"><div class="pad-top"></div><div class="tf-scroll">
+    <div class="tf-top">
+      <div class="sp"><div class="tf-title">日历</div><div class="tf-sub">12月 · 今天 12月30日</div></div>
+      <button class="tf-textbtn">上月</button><button class="tf-textbtn">下月</button>
+    </div>
+    ${monthHtml()}
+    <div class="sec"><b>本周总览</b><span>12/28 – 1/3</span></div>
+    <div class="week-sum softcard">
+      ${[['一',2],['二',1],['三',3],['四',2],['五',2],['六',1],['日',1]].map(([n,v],i)=>
+        `<div class="ws ${i===2?'td':''}"><span>${n}</span><div class="bar"><i style="height:${v*28}%"></i></div><span>${v}</span></div>`).join('')}
+    </div>
+    <div class="sec"><b>12月30日</b><span>3 项</span></div>
+    ${todosHtml()}
+  </div>${navHtml('calendar')}</div>`;
+
+  if(tab==='focus') return `<div class="page focus-page"><div class="pad-top"></div>
+    <div class="focus-top"><button class="tf-textbtn" style="color:rgba(255,255,255,.45)" data-focus-back>← 今日</button></div>
+    <div class="focus-body">
+      <div class="focus-clock num">25:00</div>
+      <div class="focus-state">专注中</div>
+      <div class="focus-task">整理 WebDAV 冲突合并规则</div>
+      <div class="focus-presets">
+        <button class="fp">15 分钟</button><button class="fp on">25 分钟</button><button class="fp">45 分钟</button><button class="fp">自定义</button>
+      </div>
+      <div class="focus-acts"><button class="focus-btn">暂停</button><button class="focus-exit" data-focus-back>退出</button></div>
+    </div>
+    <div style="text-align:center;font-size:11px;color:rgba(255,255,255,.35);padding-bottom:36px">归零时会自动触发强提醒</div>
+  </div>`;
+
+  return `<div class="page"><div class="pad-top"></div><div class="tf-scroll">
+    <div class="set-head"><b>设置与可靠性</b><span>本地优先 · 权限、保活与提醒状态</span></div>
+    <div class="set-status softcard"><div class="m"><b>提醒服务</b><span>响铃服务运行中</span></div><button class="tf-textbtn">刷新状态</button></div>
+    ${[
+      ['通知权限','Android 13+ 提醒与通知','已开启'],
+      ['电池优化','未受电池优化限制','已忽略'],
+      ['自启动','允许后台自启','已允许'],
+      ['精确闹钟','到点准时触发','已允许'],
+      ['超级省电保护','退出后自动重注册未来提醒','自动恢复'],
+    ].map(([a,b,c])=>`<div class="rrow softcard"><i class="dot"></i><div class="m"><b>${a}</b><span>${b}</span></div><span class="st">${c}</span></div>`).join('')}
+    <button class="tf-btn">5 分钟后测试提醒</button>
+    <div class="rrow softcard"><div class="m"><b>vivo S7 保活白名单设置</b><span>按机型给出开启步骤</span></div><span class="st">展开</span></div>
+    <div class="rrow softcard"><div class="m"><b>关于</b><span>TodoForce v2.3.0 · 163 项单测通过</span></div></div>
+  </div>${navHtml('settings')}</div>`;
+}
+/* 导入页：现有 showImport 全屏页 */
+const importHTML=`<div class="page"><div class="pad-top"></div><div class="tf-scroll" style="padding-bottom:24px">
+  <div class="imp-head"><button class="tf-textbtn" data-back>← 返回</button><b>批量导入</b></div>
+  <textarea class="imp-box">12月30日 14:00 提交 Q4 预算复核表 高
+12月31日 09:30 与后端过接口鉴权 中
+1月2日 全天 整理年度归档 低</textarea>
+  <div class="rrow softcard"><div class="m"><b>宽松模式</b><span>解析失败的行会被跳过</span></div><span class="st">开启</span></div>
+  <div class="sec" style="margin-top:14px"><b>识别结果</b><span>3 条待入库</span></div>
+  <div class="imp-row softcard"><button class="tf-check on">${I.chk}</button><span>提交 Q4 预算复核表</span><span class="sp"></span><span class="t">12/30 14:00</span></div>
+  <div class="imp-row softcard"><button class="tf-check on">${I.chk}</button><span>与后端过接口鉴权</span><span class="sp"></span><span class="t">12/31 09:30</span></div>
+  <div class="imp-row softcard"><button class="tf-check on">${I.chk}</button><span>整理年度归档</span><span class="sp"></span><span class="t">1/2 全天</span></div>
+  <button class="tf-btn" style="margin-top:8px">确认入库（3）</button>
+</div></div>`;
+/* 倒数日详情：翻转放大目标 */
+const flipHTML=`<div class="cd-bg"></div><div class="cd-in">
+  <div class="cd-top"><button class="tf-textbtn" data-close-flip>← 返回</button></div>
+  <div class="cd-hero">
+    <div class="cd-big" id="cdBig">生</div>
+    <div class="nm">妈妈生日</div>
+    <div class="dt">1986-04-12</div>
+    <div class="cd-bigdays num">103<span>天后 · 2027-04-12</span></div>
+  </div>
+  <div class="cd-cards">
+    <div class="cd-card softcard"><div><b>重复</b><span>每年</span></div></div>
+    <div class="cd-card softcard"><div><b>提醒</b><span>提前 1 天 09:00 · 强提醒已注册</span></div></div>
+    <div class="cd-card softcard"><div><b>备注</b><span>提前准备礼物</span></div></div>
+  </div>
+</div>`;
+
+/* ══════════════ 元素与状态 ══════════════ */
+const screenEl=document.getElementById('screen');
+const baseEl=document.getElementById('base'), sheetEl=document.getElementById('sheet'), pushEl=document.getElementById('push');
+const flipEl=document.getElementById('flip'), flyEl=document.getElementById('fly');
+const scrimEl=document.getElementById('scrim'), pdimEl=document.getElementById('pdim'), pscrimEl=document.getElementById('pscrim');
+const edgeEl=document.getElementById('edge'), statusEl=document.getElementById('statusbar');
+let W=372, H=826;
+const S={
+  sheet:{x:1,v:0,t:1,k:560,z:1,on:false,name:'抽纸上推',t0:0,shown:false},
+  push:{x:1,v:0,t:1,k:650,z:1,on:false,name:'右侧推入',t0:0,shown:false},
+  flip:{x:0,v:0,t:0,k:320,z:.8,on:false,name:'翻转放大',t0:0,shown:false},
+};
+let baseTab='today', topTab='today', committed=false, mode='std', parallax=false, dragging=null;
+const hud={name:document.getElementById('hudName'),dur:document.getElementById('hudDur'),prog:document.getElementById('hudProg')};
+
+function setBase(tab){ baseEl.querySelector('.page').outerHTML=pageHTML(tab); baseTab=tab; }
+setBase('today');
+sheetEl.style.display='none'; pushEl.style.display='none'; flipEl.style.display='none';
+flipEl.innerHTML=flipHTML;
+function el(tag,cls){ const d=document.createElement(tag); d.className=cls; return d; }
+function now(){ return performance.now(); }
+function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+function layer(){ return committed ? sheetEl : baseEl; }
+
+/* ══════════════ 弹簧引擎 ══════════════ */
+let raf=null,last=0;
+function kick(){ if(!raf){ last=now(); raf=requestAnimationFrame(tick); } }
+function tick(ts){
+  const dt=Math.min(.032,(ts-last)/1000); last=ts;
+  let busy=false;
+  for(const key of ['sheet','push','flip']){
+    const s=S[key]; if(!s.on) continue;
+    busy=true; let rem=dt;
+    while(rem>0){
+      const h=Math.min(rem,1/240); rem-=h;
+      const c=2*s.z*Math.sqrt(s.k);
+      s.v+=(-s.k*(s.x-s.t)-c*s.v)*h; s.x+=s.v*h;
+    }
+    if(Math.abs(s.x-s.t)<.004 && Math.abs(s.v)<.12){ s.x=s.t; s.v=0; s.on=false; finish(key,s); }
+  }
+  render();
+  if(busy) raf=requestAnimationFrame(tick); else raf=null;
+}
+function startSpring(key,target,v0){
+  const s=S[key]; s.t=target; s.v=(v0||0); s.t0=now(); s.on=true;
+  if(mode==='off'){ s.x=target; s.v=0; s.on=false; finish(key,s); }
+  else if(mode==='reduced'){ s.k=4200; s.z=1; }
+  else { s.k = key==='flip'?320:(key==='push'?650:560); s.z = key==='flip'?.8:1; }
+  hud.name.textContent=s.name; kick();
+}
+function finish(key,s){
+  hud.name.textContent=s.name; hud.dur.textContent=Math.round(now()-s.t0)+' ms';
+  if(key==='sheet'){
+    if(s.t===0){ committed=true; topTab=s.tab; baseTab=s.tab; s.x=0; s.v=0; }
+    else { sheetEl.style.display='none'; sheetEl.innerHTML=''; committed=false; topTab=baseTab; s.x=1; s.v=0; s.t=1; }
+  }
+  if(key==='push'){
+    if(s.t===0){ s.shown=true; edgeEl.style.display='block'; }
+    else { s.shown=false; pushEl.style.display='none'; pushEl.innerHTML=''; edgeEl.style.display='none'; s.x=1; s.v=0; s.t=1; }
+  }
+  if(key==='flip'){
+    if(s.t===1){ s.shown=true; flyEl.style.display='none'; const e=document.getElementById('cdBig'); if(e) e.style.opacity='1'; }
+    else { s.shown=false; flipEl.style.display='none'; s.x=0; s.v=0; s.t=0; flyEl.style.display='none';
+      const e=document.getElementById('cdBig'); if(e) e.style.opacity='1';
+      const b=layer().querySelector('.cd-ava'); if(b) b.style.opacity='1'; }
+  }
+  render();
+}
+
+/* ══════════════ 渲染 ══════════════ */
+function render(){
+  const p=S.sheet.x, q=S.push.x, m=S.flip.x;
+  const sheetVisible=sheetEl.style.display!=='none', pushVisible=pushEl.style.display!=='none', flipVisible=flipEl.style.display!=='none';
+  const sheetOpen=(sheetVisible&&!committed)?(1-p):0, pushOpen=pushVisible?(1-q):0;
+
+  if(sheetVisible){
+    const bx=pushOpen>0?-0.083*W*pushOpen:0;
+    sheetEl.style.transform=`translate3d(${bx.toFixed(2)}px,${(p*H).toFixed(2)}px,0)`;
+  } else if(committed){
+    baseEl.style.transform=pushOpen>0?`translate3d(${(-0.083*W*pushOpen).toFixed(2)}px,0,0)`:'';
+  }
+  if(pushVisible) pushEl.style.transform=`translate3d(${(q*W).toFixed(2)}px,0,0)`;
+  if(!committed){
+    if(sheetVisible&&parallax) baseEl.style.transform=`translate3d(0,${(-0.05*H*sheetOpen).toFixed(2)}px,0)`;
+    else baseEl.style.transform='';
+  }
+  scrimEl.style.opacity=(0.12*sheetOpen).toFixed(4);
+  pscrimEl.style.opacity=(0.12*pushOpen).toFixed(4);
+
+  if(flipVisible){
+    flipEl.style.opacity=clamp((m-.08)/.55,0,1).toFixed(3);
+    flipEl.style.transform=`scale(${(0.965+0.035*clamp(m*1.5,0,1)).toFixed(4)})`;
+    pdimEl.style.opacity=(0.16*clamp(m,0,1)).toFixed(3);
+    const x=A0.x+(A1.x-A0.x)*m, y=A0.y+(A1.y-A0.y)*m, sc=1+(96/34-1)*m;
+    const rot=mode==='reduced'?0:180+180*m;
+    flyEl.style.display='block';
+    flyEl.style.transform=`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${sc.toFixed(4)}) rotateY(${rot.toFixed(2)}deg)`;
+    const src=layer().querySelector('.cd-ava');
+    if(src) src.style.opacity=m>0.04?'0':'1';
+    const dst=document.getElementById('cdBig');
+    if(dst) dst.style.opacity=m>0.97?'1':'0';
+  } else pdimEl.style.opacity='0';
+
+  const dark=(pushVisible||flipVisible)?false:((committed?sheetEl:baseEl).querySelector('.focus-page')!=null);
+  statusEl.classList.toggle('dark',dark);
+  hud.prog.textContent = flipVisible ? Math.round(m*100)+'%'
+    : pushVisible ? Math.round((1-q)*100)+'%' : Math.round((1-p)*100)+'%';
+}
+
+/* ══════════════ 1 · 底部 4 Tab = 抽纸 ══════════════ */
+function openSheet(tab){
+  S.sheet.tab=tab;
+  if(!sheetEl.querySelector('.page')) sheetEl.appendChild(el('div','page'));
+  sheetEl.querySelector('.page').outerHTML=pageHTML(tab);
+  sheetEl.style.display='block'; sheetEl.style.transform=`translate3d(0,${H}px,0)`;
+  S.sheet.x=1; S.sheet.v=0; committed=false;
+  startSpring('sheet',0,0);
+}
+function closeSheet(){ if(sheetEl.style.display!=='none') startSpring('sheet',1,0); }
+function commitSheet(){
+  baseEl.querySelector('.page').outerHTML=pageHTML(topTab); baseTab=topTab;
+  sheetEl.style.display='none'; sheetEl.innerHTML='';
+  S.sheet.x=1; S.sheet.v=0; S.sheet.t=1; committed=false;
+}
+function tapTab(tab){
+  if(sheetEl.style.display==='none'){
+    if(tab===baseTab) return; openSheet(tab); return;
+  }
+  if(tab===S.sheet.tab){ if(!committed) startSpring('sheet',0,S.sheet.v); return; }
+  if(tab===baseTab){ closeSheet(); return; }
+  if(!committed){
+    S.sheet.tab=tab;
+    const cur=sheetEl.querySelector('.page');
+    cur.style.transition='opacity 110ms linear'; cur.style.opacity='0';
+    const ph=cur, v=S.sheet.v;
+    setTimeout(()=>{ if(sheetEl.contains(ph)) ph.outerHTML=pageHTML(tab); },110);
+    startSpring('sheet',0,v); return;
+  }
+  topTab=S.sheet.tab; commitSheet(); openSheet(tab);
+}
+
+/* ══════════════ 3 · 导入页 = 右侧推入 ══════════════ */
+function openPush(){
+  pushEl.innerHTML=importHTML; pushEl.style.display='block';
+  S.push.shown=true; S.push.x=1; S.push.v=0;
+  pushEl.style.transform=`translate3d(${W}px,0,0)`;
+  edgeEl.style.display='block';
+  startSpring('push',0,0);
+}
+function closePush(){ if(!S.push.shown) return; startSpring('push',1,0); }
+
+/* ══════════════ 2 · 倒数日圆徽章 = 翻转放大 ══════════════ */
+let A0={x:0,y:0}, A1={x:0,y:0};
+function openFlip(letter){
+  const av=layer().querySelector('.cd-ava'), sr=screenEl.getBoundingClientRect();
+  if(av){ const r=av.getBoundingClientRect(); A0={x:r.left-sr.left,y:r.top-sr.top}; }
+  flyEl.querySelector('.face.front').textContent=letter;
+  flipEl.style.display='block'; flipEl.style.opacity='0';
+  const big=document.getElementById('cdBig');
+  big.textContent=letter;
+  const br=big.getBoundingClientRect(); A1={x:br.left-sr.left,y:br.top-sr.top};
+  S.flip.shown=true; S.flip.x=0; S.flip.v=0;
+  flyEl.style.display='block'; big.style.opacity='0';
+  startSpring('flip',1,0);
+}
+function closeFlip(){ if(!S.flip.shown) return; S.flip.x=1; S.flip.v=0; startSpring('flip',0,0); }
+
+/* ══════════════ 现有控件的微动效 ══════════════ */
+screenEl.addEventListener('click',e=>{
+  const item=e.target.closest('.nav-it');
+  if(item){ tapTab(item.dataset.tab); return; }
+  const imp=e.target.closest('[data-import]');
+  if(imp){ openPush(); return; }
+  const back=e.target.closest('[data-back]');
+  if(back){ closePush(); return; }
+  const c=e.target.closest('[data-close-flip]');
+  if(c){ closeFlip(); return; }
+  const fb=e.target.closest('[data-focus-back]');
+  if(fb){ tapTab('today'); return; }
+  const cal=e.target.closest('[data-cal]');
+  if(cal){
+    const r=screenEl.querySelector('#calReveal');
+    if(r){ const off=r.classList.toggle('off'); cal.textContent=off?'展开日历':'收起日历'; }
+    return;
+  }
+  const chk=e.target.closest('[data-check]');
+  if(chk){
+    const i=+chk.dataset.check; todos[i].done=!todos[i].done;
+    chk.classList.toggle('on',todos[i].done);
+    chk.closest('.todo').classList.toggle('done',todos[i].done);
+    const c=screenEl.querySelector('#todoCount');
+    if(c){ const open=todos.filter(t=>!t.done).length, done=todos.length-open; c.textContent=`${open} 项 / 已完成 ${done}`; }
+    return;
+  }
+  const del=e.target.closest('[data-del]');
+  if(del){
+    const row=del.closest('.todo'); row.classList.add('removing');
+    setTimeout(()=>row.remove(),180); return;
+  }
+  const cd=e.target.closest('[data-cd]');
+  if(cd){ openFlip(countdowns[+cd.dataset.cd].ch); return; }
+});
+
+/* ══════════════ 手势跟手 / 边缘返回 ══════════════ */
+function velocityTracker(){ let lt=0,lp=0,v=0; return {
+  add(p){ const t=now(); if(lt&&t-lt>0) v=(p-lp)/((t-lt)/1000); lp=p; lt=t; }, get(){ return v; }
+};}
+let vt=velocityTracker();
+screenEl.addEventListener('pointerdown',e=>{
+  if(mode==='off') return;
+  const s=screenEl.getBoundingClientRect(), lx=e.clientX-s.left;
+  if(S.push.shown && lx<26){
+    dragging={type:'push',x0:e.clientX,q0:S.push.x,moved:false};
+    vt=velocityTracker(); S.push.on=false; hud.name.textContent='右侧推入'; return;
+  }
+  if(sheetEl.style.display!=='none' && S.sheet.x<.5 && S.push.x>=1 && !S.flip.shown && S.flip.t===0){
+    dragging={type:'sheet',y0:e.clientY,p0:S.sheet.x,moved:false};
+    vt=velocityTracker(); S.sheet.on=false; hud.name.textContent='抽纸上推'; return;
+  }
+});
+window.addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  if(dragging.type==='sheet'){
+    const dy=e.clientY-dragging.y0;
+    if(!dragging.moved&&Math.abs(dy)<7) return;
+    dragging.moved=true;
+    const p=clamp(dragging.p0+dy/H,0,1); S.sheet.x=p; vt.add(p); render();
+  } else {
+    const dx=e.clientX-dragging.x0;
+    if(!dragging.moved&&Math.abs(dx)<7) return;
+    dragging.moved=true;
+    const q=clamp(dragging.q0+dx/W,0,1); S.push.x=q; vt.add(q); render();
+  }
+});
+function endDrag(){
+  if(!dragging) return;
+  if(!dragging.moved){ dragging=null; return; }
+  const v=vt.get();
+  if(dragging.type==='sheet') startSpring('sheet',S.sheet.x>0.26||v>0.35?1:0,v);
+  else startSpring('push',S.push.x>0.34||v>0.35?1:0,v);
+  dragging=null;
+}
+window.addEventListener('pointerup',endDrag);
+window.addEventListener('pointercancel',endDrag);
+
+document.getElementById('mods').addEventListener('click',e=>{
+  const b=e.target.closest('.mod'); if(!b) return;
+  mode=b.dataset.m;
+  document.querySelectorAll('.mod').forEach(x=>x.classList.toggle('on',x===b));
+});
+document.getElementById('parallaxSw').addEventListener('click',e=>{
+  parallax=!parallax; e.currentTarget.classList.toggle('on',parallax); render();
+});
+function size(){ W=screenEl.clientWidth; H=screenEl.clientHeight; }
+size(); addEventListener('resize',()=>{ size(); render(); });
+render();
+</script>
+</body>
+</html>
