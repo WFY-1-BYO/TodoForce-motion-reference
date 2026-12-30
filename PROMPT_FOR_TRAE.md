@@ -1,9 +1,20 @@
 # TodoForce 交互动效 · 给 Trae 的实现提示词
 
-整段复制下方代码框内容发给 Trae，无需任何附件。
+整段复制下方代码框发给 Trae，无需上传附件。
 
+```text
 # 角色与目标
-你是精通 Jetpack Compose 交互动效的 Android 工程师。请在 TodoForce 现有代码上实现三段转场动效和三个控件微动效。本提示词即完整规格，不依赖任何外部附件或链接。
+你是精通 Jetpack Compose 交互动效的 Android 工程师。请在 TodoForce 现有代码上实现三段转场动效和三个控件微动效。本提示词即完整规格，不依赖任何附件；下方参考仓库为可选补充。
+
+【参考仓库（如 Trae 可访问外链，请优先读取）】
+https://github.com/WFY-1-BYO/TodoForce-motion-reference
+- PROMPT_FOR_TRAE.md：本提示词的副本
+- motion-lab.html：可交互原型，唯一事实源，含完整弹簧引擎、状态机、手势与降级逻辑
+- motion-demo.gif：三段转场连续演示
+- frames/tf-0…tf-8.png：9 张关键帧
+- 转场与工作台规格.md：实测参数与验收口径（平板工作台章节与本轮无关，忽略）
+- reference-video/Screenrecording_20261230_215237.mp4：原始录屏，仅核对节奏
+若无法访问该仓库，下方正文已包含全部参数、渲染公式与验收标准，直接按正文实现即可。
 
 【最重要的边界】
 1. 「不背单词」只是动效手法参考，绝对不要复制它的界面、配色、Tab 结构、词书页或个人主页。
@@ -92,3 +103,4 @@ Kotlin 2.0 + Jetpack Compose + Room + DataStore，minSdk 29，targetSdk 34，包
 
 【输出要求】
 先列出你打算改动/新增的文件清单与状态机设计，再实现；完成后按上面 7 条验收标准逐条给出实测结果与截图/GIF。若某项无法验证，明确说明原因，不要假定通过。
+```
